@@ -1,0 +1,1 @@
+   SELECT * FROM read_csv_auto('C:\Users\mpodu\Desktop\SQL\Data Raw\PBS\dos-jul-2020-to-jun-2021-phrmcy-type.csv') LIMIT 10;
