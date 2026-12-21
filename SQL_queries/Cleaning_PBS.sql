@@ -620,18 +620,65 @@ GROUP BY SCRIPT_TYPE;
 -- 10. There are no total or sub_total mixed as rows
 
 
--- Fixing data type of MONTH_OF_SUPPLY
+-- JOIN 4 tables and change data type of 'month_of supply'
 
+-- Checking max, min and distinct values
 SELECT DISTINCT MONTH_OF_SUPPLY FROM pbs_raw_20_21 ORDER BY 1;
+SELECT DISTINCT MONTH_OF_SUPPLY FROM pbs_raw_21_22 ORDER BY 1;
+SELECT DISTINCT MONTH_OF_SUPPLY FROM pbs_raw_22_23 ORDER BY 1;
+SELECT DISTINCT MONTH_OF_SUPPLY FROM pbs_raw_test ORDER BY 1;
+
+-- Check column types are the same
+DESCRIBE SELECT * FROM pbs_raw_test;
+DESCRIBE SELECT * FROM pbs_raw_22_23;
+DESCRIBE SELECT * FROM pbs_raw_21_22;
+DESCRIBE SELECT * FROM pbs_raw_20_21;
+
+-- Checking all values in month_of supply have 6 digits
+SELECT MONTH_OF_SUPPLY FROM pbs_raw_20_21 WHERE LENGTH(CAST(MONTH_OF_SUPPLY AS VARCHAR)) <> 6;
+SELECT MONTH_OF_SUPPLY FROM pbs_raw_21_22 WHERE LENGTH(CAST(MONTH_OF_SUPPLY AS VARCHAR)) <> 6;
+SELECT MONTH_OF_SUPPLY FROM pbs_raw_22_23 WHERE LENGTH(CAST(MONTH_OF_SUPPLY AS VARCHAR)) <> 6;
+SELECT MONTH_OF_SUPPLY FROM pbs_raw_test WHERE LENGTH(CAST(MONTH_OF_SUPPLY AS VARCHAR)) <> 6;
+
+-- Stacking 4 raw tables + column with financial year
+CREATE TABLE pbs_20_24 AS
+SELECT *, '20-21' AS fin_year FROM pbs_raw_20_21
+UNION ALL -- Keeps everything
+SELECT *, '21-22' AS fin_year FROM pbs_raw_21_22
+UNION ALL -- Keeps everything
+SELECT *, '22-23' AS fin_year FROM pbs_raw_22_23
+UNION ALL -- Keeps everything
+SELECT *, '23-24' AS fin_year FROM pbs_raw_test;
+
+SELECT * FROM pbs_20_24;
+
+-- Convert month_of_supply column to DATE
+SELECT MONTH_OF_SUPPLY, make_date(MONTH_OF_SUPPLY// 100, MONTH_OF_SUPPLY %  100,1) AS month_date
+FROM pbs_20_24;
 
 
--- Joining tables
+-- Add new Date column to the table, keep the original one in the meantime
+ALTER TABLE pbs_20_24 ADD COLUMN month_date DATE;
 
--- 1. AIHW and PBS data is by financial year, from now on "year"
+UPDATE pbs_20_24
+SET month_date = make_date(MONTH_OF_SUPPLY // 100, MONTH_OF_SUPPLY % 100, 1);
+
+-- Verify column has all possible values
+SELECT COUNT(DISTINCT month_date) FROM pbs_20_24;
+
+CREATE TABLE pbs_clean AS
+SELECT * FROM pbs_20_24;
 
 
+-- Save final version of the PBS data table
+SELECT * FROM pbs_clean;
 
+-- Considerations
 
-
+/* 1. AIHW and PBS data is by financial year, from now on "year"
+ * 2. All four tables are identical in column names and data type, have no null values or misleading values.
+ * 3. The only column converted is month_date to DATE
+ * 4. Joining the tables was done stacking one over each other using UNION ALL
+ * 5 A column containing the financial year of the row was added */
 
 
