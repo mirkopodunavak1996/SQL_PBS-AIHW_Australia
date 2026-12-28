@@ -673,12 +673,33 @@ SELECT * FROM pbs_20_24;
 -- Save final version of the PBS data table
 SELECT * FROM pbs_clean;
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 -- Considerations
 
-/* 1. AIHW and PBS data is by financial year, from now on "year"
+/* PBS data:
+ * * 1. AIHW and PBS data is by financial year, from now on "year". AIHW separates current and constant prices
  * 2. All four tables are identical in column names and data type, have no null values or misleading values.
  * 3. The only column converted is month_date to DATE
  * 4. Joining the tables was done stacking one over each other using UNION ALL
- * 5 A column containing the financial year of the row was added */
+ * 5 A column containing the financial year of the row was added
+ * 
+ * AIHW data:
+ * 
+ * 
+ * */
 
 
