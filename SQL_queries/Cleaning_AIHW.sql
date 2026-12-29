@@ -95,34 +95,12 @@ SELECT "BoD conditions" as bod_conditions, "Broad area" as broad_area,
 "Total expenditure per 100,000 population $ (constant prices)" as total_expenditure_per100000_constantprices 
 FROM AIHW_raw_20_21;
 
+
 -- Check table with new column names
 DESCRIBE SELECT * FROM AIHW_clean_20_21;
 
 
 -- Managing numeric columns
-
--- 1. Total_expenditure_currentprices
-
--- Check distinct values for numerical columns
-SELECT DISTINCT total_expenditure_currentprices
-FROM AIHW_clean_20_21;
-
--- Delete commas
-UPDATE AIHW_clean_20_21
-SET total_expenditure_currentprices = REPLACE (total_expenditure_currentprices, ',', '')
-WHERE total_expenditure_currentprices LIKE '%,%';
-
-SELECT COUNT(*) AS rows_with_comma
-FROM AIHW_clean_20_21
-WHERE total_expenditure_currentprices LIKE '%,%';
-
-
--- Turn values into a numeric column --> count failed conversions before converting
-SELECT COUNT(*) AS failed_conversions
-FROM AIHW_clean_20_21
-WHERE total_expenditure_currentprices IS NOT NULL
-  AND TRY_CAST(total_expenditure_currentprices AS DECIMAL(18,2)) IS NULL;
-
 
 SELECT * 
 FROM AIHW_clean_20_21; --  general view of the table
@@ -143,6 +121,9 @@ WHERE total_expenditure_currentprices IS NULL; -- There are no NULL values, just
  FROM AIHW_clean_20_21
  WHERE total_expenditure_currentprices LIKE '%n.p.%' AND total_expenditure_per100000_currentprices LIKE '%n.p.%'
  AND total_expenditure_constantprices LIKE '%n.p.%' AND total_expenditure_per100000_constantprices LIKE '%n.p.%'; --3.682
+ 
+ SELECT 9770 - 3682; -- 6.088 rows have at least one real value and one n.p placeholder in the numeric columns 
+ 
  
  -- Possible reasons for why there is data for total expenditure, but not per 100.000 habitants
 -- 1. There's no matching population, for example in "unknown", "not stated" or "other" groups.
@@ -196,7 +177,7 @@ WHERE (total_expenditure_currentprices LIKE '%n.a.%'
 FROM AIHW_clean_20_21
 WHERE total_expenditure_currentprices LIKE '%nec%'; -- "nec" palceholder is not present in the table
  
--- 54.533 + 3682 = 58.215 --> rows with at least one palceholder match with rows that fail to be converted using "TRY_CAST"
+-- 54.533(n.a) + 3682(n.p) = 58.215 --> rows with all palceholders n.p or n.a that fail to be converted using "TRY_CAST"
 
 -- DECISIONS AND LIMITATIONS ABOUT PLACEHOLDERS (NULLS)-- 
 
@@ -215,8 +196,10 @@ AND total_expenditure_constantprices LIKE '%n.a.%' AND total_expenditure_per1000
  AND total_expenditure_constantprices LIKE '%n.p.%' AND total_expenditure_per100000_constantprices LIKE '%n.p.%'; --3.682 rows deleted
  
  
- -- Check if n.p. is remaining only in expenditure per 100.000 population --  SEGUIR ACAAAAAAAAAAAA
- 
+ -- Check if n.p. is remaining only in expenditure per 100.000 population --
+ SELECT * 
+ FROM AIHW_clean_20_21
+ WHERE total_expenditure_per100000_currentprices LIKE '%n.p.%';
  
  
  
@@ -224,13 +207,243 @@ AND total_expenditure_constantprices LIKE '%n.a.%' AND total_expenditure_per1000
 -- 3. rows with n.p just in expenditure per 100.000 habitants will be kept and those values will be turned to NULL, 
 -- as they still have data about total expenditure.
  
- -- SEGUIR ACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
- SELECT NULLIF(total_expenditure_per100000_currentprices,'n.p.')
+ -- n.p values turned to null
+ 
+ SELECT *
  FROM AIHW_clean_20_21;
+ 
+ 
+ -- Count rows with n.p
+ SELECT  COUNT(total_expenditure_per100000_currentprices) as count_of_np
+ FROM AIHW_clean_20_21
+ WHERE total_expenditure_per100000_currentprices LIKE '%n.p%';-- 6.088
+ 
+ -- visualize column with nulls
+ SELECT NULLIF(total_expenditure_per100000_currentprices,' n.p. ')
+ FROM AIHW_clean_20_21
+ WHERE total_expenditure_per100000_currentprices LIKE '%n.p%'; --6.088
+ 
+ -- Actually perform the transformation to nulls
+UPDATE AIHW_clean_20_21
+SET total_expenditure_per100000_currentprices = NULL
+WHERE total_expenditure_per100000_currentprices LIKE '%n.p.%'; -- 6.088 null values
+ 
+ 
+  -- visualize column with nulls
+ SELECT NULLIF(total_expenditure_per100000_constantprices,' n.p. ')
+ FROM AIHW_clean_20_21
+ WHERE total_expenditure_per100000_constantprices LIKE '%n.p%';
+ 
+   -- Actually perform the transformation to nulls
+UPDATE AIHW_clean_20_21
+SET total_expenditure_per100000_constantprices = NULL
+WHERE total_expenditure_per100000_constantprices LIKE '%n.p.%'; -- 6.088 null values
+ 
+ 
 
 
 -- Turn numerical columns into a proper data type
- 
- 
+
+SELECT COUNT (*) as nullrows
+FROM AIHW_clean_20_21
+WHERE total_expenditure_per100000_constantprices IS NULL OR
+total_expenditure_per100000_currentprices IS NULL OR
+total_expenditure_currentprices IS NULL OR
+total_expenditure_constantprices IS NULL; -- 6.088 null rows
+
+SELECT COUNT(*) AS failed_conversions
+FROM AIHW_clean_20_21
+WHERE total_expenditure_per100000_constantprices IS NOT NULL
+  AND TRY_CAST(total_expenditure_per100000_constantprices AS NUMERIC) IS NULL; -- 119.210/143.828 rows cant be converted, why?
+  
+SELECT COUNT(*) AS failed_conversions
+FROM AIHW_clean_20_21
+WHERE total_expenditure_per100000_currentprices IS NOT NULL
+  AND TRY_CAST(total_expenditure_per100000_currentprices AS NUMERIC) IS NULL; -- 117.894 failed conversions
+
+SELECT COUNT(*) AS failed_conversions
+FROM AIHW_clean_20_21
+WHERE total_expenditure_constantprices IS NOT NULL
+  AND TRY_CAST(total_expenditure_constantprices AS NUMERIC) IS NULL;  -- 137.850 failed conversions
+
+SELECT COUNT(*) AS failed_conversions
+FROM AIHW_clean_20_21
+WHERE total_expenditure_currentprices IS NOT NULL
+  AND TRY_CAST(total_expenditure_currentprices AS NUMERIC) IS NULL;  -- 137.165 failed conversions
+  
+SELECT * FROM AIHW_clean_20_21;
+
+-- 1. Total_expenditure_currentprices
+
+-- Delete commas
+
+-- total_expenditure_currentprices
+UPDATE AIHW_clean_20_21
+SET total_expenditure_currentprices = REPLACE (total_expenditure_currentprices, ',', '')
+WHERE total_expenditure_currentprices LIKE '%,%';
+
+SELECT COUNT(*) AS rows_with_comma
+FROM AIHW_clean_20_21
+WHERE total_expenditure_currentprices LIKE '%,%';
+
+
+-- total_expenditure_constantprices
+UPDATE AIHW_clean_20_21
+SET total_expenditure_constantprices = REPLACE (total_expenditure_constantprices, ',', '')
+WHERE total_expenditure_constantprices LIKE '%,%';
+
+SELECT COUNT(*) AS rows_with_comma
+FROM AIHW_clean_20_21
+WHERE total_expenditure_constantprices LIKE '%,%';
+
+-- total_expenditure_per100000_currentprices
+UPDATE AIHW_clean_20_21
+SET total_expenditure_per100000_currentprices = REPLACE (total_expenditure_per100000_currentprices, ',', '')
+WHERE total_expenditure_per100000_currentprices LIKE '%,%';
+
+SELECT COUNT(*) AS rows_with_comma
+FROM AIHW_clean_20_21
+WHERE total_expenditure_per100000_currentprices LIKE '%,%';
+
+-- total_expenditure_per100000_constantprices
+UPDATE AIHW_clean_20_21
+SET total_expenditure_per100000_constantprices = REPLACE (total_expenditure_per100000_constantprices, ',', '')
+WHERE total_expenditure_per100000_constantprices LIKE '%,%';
+
+SELECT COUNT(*) AS rows_with_comma
+FROM AIHW_clean_20_21
+WHERE total_expenditure_per100000_constantprices LIKE '%,%';
+
+
+-- Turn values into a numeric column --> count failed conversions before converting
+
+SELECT COUNT(*) AS failed_conversions
+FROM AIHW_clean_20_21
+WHERE total_expenditure_per100000_constantprices IS NOT NULL
+  AND TRY_CAST(total_expenditure_per100000_constantprices AS NUMERIC) IS NULL; -- 0 failed conversions
+  
+SELECT COUNT(*) AS failed_conversions
+FROM AIHW_clean_20_21
+WHERE total_expenditure_per100000_currentprices IS NOT NULL
+  AND TRY_CAST(total_expenditure_per100000_currentprices AS NUMERIC) IS NULL; -- 0 failed conversions
+
+SELECT COUNT(*) AS failed_conversions
+FROM AIHW_clean_20_21
+WHERE total_expenditure_constantprices IS NOT NULL
+  AND TRY_CAST(total_expenditure_constantprices AS NUMERIC) IS NULL;  -- 0 failed conversions
+
+SELECT COUNT(*) AS failed_conversions
+FROM AIHW_clean_20_21
+WHERE total_expenditure_currentprices IS NOT NULL
+  AND TRY_CAST(total_expenditure_currentprices AS NUMERIC) IS NULL;  -- 0 failed conversions
+  
+
+-- Convert numeric columns
+  
+-- Create new table with numerical columns converted
+CREATE TABLE AIHW_clean_20_21_final AS
+SELECT bod_conditions, broad_area, areas_of_expenditure, sex, age_groups, bod_group,
+CAST(total_expenditure_per100000_constantprices AS DECIMAL (18,2)) AS total_expenditure_per100000_constantprices,
+CAST(total_expenditure_per100000_currentprices AS DECIMAL (18,2)) AS total_expenditure_per100000_currentprices,
+CAST(total_expenditure_constantprices AS DECIMAL (18,2)) AS total_expenditure_constantprices,
+CAST(total_expenditure_currentprices AS DECIMAL (18,2)) AS total_expenditure_currentprices
+FROM AIHW_clean_20_21;
+
+-- Check table
+
+-- Check view
+SELECT *
+FROM AIHW_clean_20_21_final;
+
+
+-- Check column data types
+DESCRIBE SELECT *
+FROM AIHW_clean_20_21_final;
+
+
+-- Check row count
+SELECT COUNT(*)
+FROM AIHW_clean_20_21_final; -- 143.828 rows
+
+-- NUll count in AIHW_clean_20_21_final table
+
+SELECT COUNT(*)
+FROM AIHW_clean_20_21_final
+WHERE total_expenditure_per100000_constantprices IS NULL;-- 6088 nulls
+
+SELECT COUNT(*)
+FROM AIHW_clean_20_21_final
+WHERE total_expenditure_per100000_currentprices IS NULL; -- 6088 nulls
+
+SELECT COUNT(*)
+FROM AIHW_clean_20_21_final
+WHERE total_expenditure_constantprices IS NULL; -- 0  nulls
+
+SELECT COUNT(*)
+FROM AIHW_clean_20_21_final
+WHERE total_expenditure_currentprices IS NULL; -- 0 nulls
+
+-- NUll count in AIHW_clean_20_21 table
+
+SELECT COUNT(*)
+FROM AIHW_clean_20_21
+WHERE total_expenditure_per100000_constantprices IS NULL;-- 6088 nulls
+
+SELECT COUNT(*)
+FROM AIHW_clean_20_21
+WHERE total_expenditure_per100000_currentprices IS NULL; -- 6088 nulls
+
+SELECT COUNT(*)
+FROM AIHW_clean_20_21
+WHERE total_expenditure_constantprices IS NULL; -- 0  nulls
+
+SELECT COUNT(*)
+FROM AIHW_clean_20_21
+WHERE total_expenditure_currentprices IS NULL; -- 0 nulls
+
+
+/* Consequences of keeping nulls: those 6,088 rows have a real total but no published rate,
+ so any analysis using the per-100,000 columns silently excludes them.*/
+
+-- Total values in each label column ---
+
+-- Find count of distinct values
+SELECT bod_conditions, COUNT(bod_conditions) AS count_conditions
+FROM AIHW_clean_20_21_final
+GROUP BY bod_conditions
+ORDER BY count_conditions DESC; -- which values are the total: all conditions
+
+SELECT broad_area, COUNT(broad_area) AS count_broad_area
+FROM AIHW_clean_20_21_final
+GROUP BY broad_area
+ORDER BY count_broad_area DESC; -- which values are the total: all areas
+
+SELECT areas_of_expenditure, COUNT(areas_of_expenditure) AS count_areas_of_expenditure
+FROM AIHW_clean_20_21_final
+GROUP BY areas_of_expenditure
+ORDER BY count_areas_of_expenditure DESC; -- which values are the total: all areas
+
+SELECT sex, COUNT(sex) AS count_sex
+FROM AIHW_clean_20_21_final
+GROUP BY sex
+ORDER BY count_sex DESC; -- which values are the total:total persons
+
+SELECT age_groups, COUNT(age_groups) AS count_age_groups
+FROM AIHW_clean_20_21_final
+GROUP BY age_groups
+ORDER BY count_age_groups DESC; -- which values are the total: all ages
+
+SELECT bod_group, COUNT(bod_group) AS count_bod_group
+FROM AIHW_clean_20_21_final
+GROUP BY bod_group
+ORDER BY count_bod_group DESC; -- which values are the total: all groups
+
+-- Continuar desde ultima respuesta de claude
+
+
+
+
+
+
 
 
