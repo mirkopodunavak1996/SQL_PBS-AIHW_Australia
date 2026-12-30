@@ -402,6 +402,7 @@ FROM AIHW_clean_20_21
 WHERE total_expenditure_currentprices IS NULL; -- 0 nulls
 
 
+
 /* Consequences of keeping nulls: those 6,088 rows have a real total but no published rate,
  so any analysis using the per-100,000 columns silently excludes them.*/
 
@@ -438,9 +439,50 @@ FROM AIHW_clean_20_21_final
 GROUP BY bod_group
 ORDER BY count_bod_group DESC; -- which values are the total: all groups
 
--- Continuar desde ultima respuesta de claude
+-- Analyse if values in label columns interact as a hierarchy or side to side (independently)
+
+-- Select the distinct bod_conditions for the rows where bod_group is "All groups".
+SELECT DISTINCT bod_conditions
+FROM AIHW_clean_20_21_final
+WHERE bod_group = 'All groups';
+
+-- Conclusions about the hierarchy:
+
+-- The total value in each of the 6 label columns.
+-- areas_of_expenditure has only "All areas" as a total, with the other 11 as detail.
+-- bod_group has "All groups" as the total, and it pairs only with "All conditions".*/
+
+-- Check if each group contain a total fo the group (subtotal or all conditions) aside of the individual conditions
+SELECT DISTINCT bod_conditions
+FROM AIHW_clean_20_21_final
+WHERE bod_group = 'Infectious diseases'; -- rows with a group paired with "all conditions" are the group subtotal. Avoid double counting
+
+/* A row is fully detailed only when none of its columns holds a total value:
+
+- bod_conditions is not "All conditions"
+- bod_group is not "All groups"
+- broad_area is not "All areas"
+- areas_of_expenditure is not "All areas"
+- sex is not "Total persons"
+- age_groups is not "All ages" */
 
 
+-- Flag when a row is a subtotal or not (detail row)---
+
+-- Create a new table with the flag column
+CREATE TABLE AIHW_clean_20_21_final_flagged AS
+SELECT bod_conditions, broad_area, areas_of_expenditure, sex, age_groups, bod_group,
+CAST(total_expenditure_per100000_constantprices AS DECIMAL (18,2)) AS total_expenditure_per100000_constantprices,
+CAST(total_expenditure_per100000_currentprices AS DECIMAL (18,2)) AS total_expenditure_per100000_currentprices,
+CAST(total_expenditure_constantprices AS DECIMAL (18,2)) AS total_expenditure_constantprices,
+CAST(total_expenditure_currentprices AS DECIMAL (18,2)) AS total_expenditure_currentprices,
+CAST(NULL AS VARCHAR(255)) AS is_detail_row
+FROM AIHW_clean_20_21_final;
+
+SELECT *
+FROM AIHW_clean_20_21_final_flagged;
+
+-- SEGUIR DESDE ACA CON FLAGS, VER ULTIMO MENSAJE DE CLAUDE
 
 
 
