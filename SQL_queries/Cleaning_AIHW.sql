@@ -476,13 +476,113 @@ CAST(total_expenditure_per100000_constantprices AS DECIMAL (18,2)) AS total_expe
 CAST(total_expenditure_per100000_currentprices AS DECIMAL (18,2)) AS total_expenditure_per100000_currentprices,
 CAST(total_expenditure_constantprices AS DECIMAL (18,2)) AS total_expenditure_constantprices,
 CAST(total_expenditure_currentprices AS DECIMAL (18,2)) AS total_expenditure_currentprices,
-CAST(NULL AS VARCHAR(255)) AS is_detail_row
+CAST(NULL AS VARCHAR(255)) AS row_level
 FROM AIHW_clean_20_21_final;
+
 
 SELECT *
 FROM AIHW_clean_20_21_final_flagged;
 
 -- SEGUIR DESDE ACA CON FLAGS, VER ULTIMO MENSAJE DE CLAUDE
+-- Assing values evaluating if the row is a subtotal or detail
+SELECT areas_of_expenditure, sex, age_groups, bod_conditions, bod_group, broad_area,
+total_expenditure_per100000_constantprices, total_expenditure_per100000_currentprices, total_expenditure_constantprices,
+total_expenditure_currentprices, CASE
+	WHEN bod_group = 'All groups' THEN 'Subtotal'
+	WHEN broad_area = 'All areas' THEN 'Subtotal'
+	WHEN bod_conditions = 'All conditions' THEN 'Subtotal'
+	WHEN areas_of_expenditure = 'All areas' THEN 'Subtotal'
+	WHEN sex = 'Total Persons' THEN 'Subtotal'
+	WHEN age_groups = 'All ages' THEN 'Subtotal'
+	ELSE 'Detail'
+	END AS row_level
+FROM AIHW_clean_20_21_final_flagged;
+
+-- Checking the flagginf process: ---
+
+-- Row count: the new table should still have 143,828 rows. This shows you didn't lose or duplicate anything.
+SELECT COUNT(*)
+FROM AIHW_clean_20_21_final_flagged;
+
+-- Count per flag value: group by the flag and count. You should see both 'Subtotal' and 'Detail', each with more than 0 rows.
+-- If 'Detail' is nearly everything, a total is probably being missed.
+SELECT COUNT (*) AS row_count, CASE
+	WHEN bod_group = 'All groups' THEN 'Subtotal'
+	WHEN broad_area = 'All areas' THEN 'Subtotal'
+	WHEN bod_conditions = 'All conditions' THEN 'Subtotal'
+	WHEN areas_of_expenditure = 'All areas' THEN 'Subtotal'
+	WHEN sex = 'Total Persons' THEN 'Subtotal'
+	WHEN age_groups = 'All ages' THEN 'Subtotal'
+	ELSE 'Detail'
+	END AS row_type
+FROM AIHW_clean_20_21_final_flagged
+GROUP BY row_type;
+
+
+-- Typo test, one column at a time: for each of the 6 columns, count the rows holding its total value 
+-- (for example, rows where sex is 'Total persons'). If any count is 0, that spelling is wrong.
+-- Compare the result with the GROUP BY counts you already ran.
+
+SELECT COUNT(bod_group)
+FROM AIHW_clean_20_21_final_flagged
+WHERE bod_group = 'All groups'; -- 926 subtotals
+
+SELECT COUNT(broad_area)
+FROM AIHW_clean_20_21_final_flagged
+WHERE broad_area = 'All areas'; -- 16.484 subtotals
+
+SELECT COUNT(age_groups)
+FROM AIHW_clean_20_21_final_flagged
+WHERE age_groups = 'All ages'; -- 8.629 subtotals
+
+SELECT COUNT(bod_conditions)
+FROM AIHW_clean_20_21_final_flagged
+WHERE bod_conditions = 'All conditions'; -- 16.790 subtotals
+
+SELECT COUNT(areas_of_expenditure)
+FROM AIHW_clean_20_21_final_flagged
+WHERE areas_of_expenditure = 'All areas'; -- 16.484 subtotals
+
+SELECT COUNT(sex)
+FROM AIHW_clean_20_21_final_flagged
+WHERE sex = 'Total Persons'; -- 48.094 subtotals
+
+-- Check if when always there is a subtotal in areas_of _expenditure also there is in borad_area : YES
+SELECT areas_of_expenditure, sex, age_groups, bod_conditions, bod_group, broad_area,
+total_expenditure_per100000_constantprices, total_expenditure_per100000_currentprices, total_expenditure_constantprices,
+total_expenditure_currentprices
+FROM AIHW_clean_20_21_final_flagged
+WHERE areas_of_expenditure = 'All areas';
+
+-- Always when there is a subtotal in one of the column thre is the same in the other column
+SELECT COUNT(*)
+FROM AIHW_clean_20_21_final_flagged
+WHERE areas_of_expenditure = 'All areas' OR broad_area = 'All areas';
+
+-- Analyze how the distinct values interact between both columns
+
+SELECT DISTINCT areas_of_expenditure
+FROM AIHW_clean_20_21_final_flagged;
+
+SELECT DISTINCT broad_area
+FROM AIHW_clean_20_21_final_flagged;
+
+-- Select distinct values from noth columns at the same time
+SELECT DISTINCT areas_of_expenditure, broad_area
+FROM AIHW_clean_20_21_final_flagged; -- 12 pairs and correctly related between both columns
+
+
+-- Spot check: pick one row where you can see a total, such as sex = 'Total persons', and confirm its flag says 'Subtotal'.
+-- Then pick one row with a specific condition, sex, age and area, and confirm it says 'Detail'.
+
+-- All good
+
+-- Conclusions about the flagging --- 
+
+-- 1. There are subtotals and detailed rows about expenses and they are clearly labeled on each column
+-- 2. Subtotals match in 2 columns: broad_area and areas_of_expenditure, which is more detailed, so I decide to keep it for the analysis
+-- 3. Pharmaceutical benefits scheme (PBS) it is related to primary health care (broad_area), which could be the connection with PBS tables
+
 
 
 
